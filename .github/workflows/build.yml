@@ -14,7 +14,7 @@ jobs:
     secrets:
       DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
     with:
-      app: slutt-web
+      app: edh-tournament
       image: ghcr.io/sluttnu/edh-tournament
       context: .
       dockerfile: Dockerfile
