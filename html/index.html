@@ -284,7 +284,25 @@
       const A = document.getElementById('app');
       if (!S.players) {
         A.innerHTML = `<p>Enter one player name per line.</p><textarea id="names" placeholder="Alice&#10;Bob&#10;Carol&#10;Dave&#10;Erin&#10;Frank&#10;Grace&#10;Heidi">${esc(PRE)}</textarea><div class="row"><button class="p" onclick="start()">Start tournament</button>${undoBtn()}</div>
-    <p class="mu" id="cfgmsg">${esc(MSG.join(' · '))}</p><div class="row mu">Load settings.conf / players.conf: <input type="file" multiple accept=".conf,.txt" onchange="loadFiles(this.files)"></div>`; return
+    <p class="mu" id="cfgmsg">${esc(MSG.join(' · '))}</p><div class="row mu">Load settings.conf / players.conf: <input type="file" multiple accept=".conf,.txt" onchange="loadFiles(this.files)"></div>
+    <details>
+      <summary>What should these files look like?</summary>
+
+      <h3>players.conf</h3>
+      <p>One player name per line:</p>
+      <pre><code>Alice
+Bob
+Carol
+Dave</code></pre>
+
+      <h3>settings.conf</h3>
+      <p>Example settings overrides:</p>
+      <pre><code># Settings override (delete a line to use the default)
+cut = 4
+win = 4
+draw = 1</code></pre>
+    </details>`;
+        return;
       }
       let h = ''; const st = stats(), last = S.rounds[S.rounds.length - 1], pending = last && !roundDone(last);
       if (!S.cut) {
