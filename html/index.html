@@ -1,138 +1,347 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EDH Tournament</title>
-<style>
-:root{--bg:#fff;--fg:#1c1c1e;--card:#f3f3f6;--bd:#d4d4dc;--ac:#5b3fd1;--ok:#1f9d55;--mu:#6b6b76}
-@media(prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#ececf1;--card:#22222a;--bd:#3a3a46;--ac:#9b86ff;--ok:#4cd08a;--mu:#9a9aa8}}
-*{box-sizing:border-box}body{font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:900px;margin:0 auto;padding:16px}
-h1{margin:.2em 0}h2{margin:1.2em 0 .4em}
-button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
-button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.4;cursor:not-allowed}
-button.w.on{background:var(--ok);color:#fff;border-color:var(--ok)}
-textarea,input{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
-textarea{width:100%;height:170px}
-.pods{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-.pod{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
-.pod h3{margin:0 0 8px;font-size:1rem;color:var(--mu)}
-.seat{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--bd)}
-th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}tr.cut td{background:color-mix(in srgb,var(--ac) 14%,transparent)}
-.mu{color:var(--mu)}.champ{font-size:1.4rem;padding:14px;border:2px solid var(--ok);border-radius:12px;margin:10px 0}
-.tw{overflow-x:auto}
-.hd{cursor:pointer;user-select:none;display:flex;align-items:center;gap:8px}.hd .ar{display:inline-block;transition:transform .15s;color:var(--mu)}.hd.c .ar{transform:rotate(-90deg)}.sum{margin:-2px 0 6px 26px;font-size:.9rem}
-</style></head><body>
-<h1>EDH Tournament</h1><div id="app"></div>
-<script>
-const KEY='edh-tourney-v1';let S=load();
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
-function fresh(){return{players:null,rounds:[],cutSize:4,cut:null,col:{},hist:[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const N=()=>S.players.length;
+<html lang="en">
 
-function stats(){
-  const n=N(),pts=Array(n).fill(0),w=Array(n).fill(0),d=Array(n).fill(0),l=Array(n).fill(0),pl=Array(n).fill(0),opps=Array.from({length:n},()=>[]);
-  S.rounds.forEach(r=>r.pods.forEach(p=>{if(p.res===null)return;
-    p.ids.forEach(i=>{pl[i]++;p.ids.forEach(j=>{if(j!==i)opps[i].push(j)});
-      if(p.res==='draw'){pts[i]+=CFG.draw;d[i]++}else if(p.res===i){pts[i]+=CFG.win;w[i]++}else l[i]++});}));
-  const mw=pts.map((x,i)=>pl[i]?Math.max(.33,x/(Math.max(CFG.win,CFG.draw,1)*pl[i])):.33);
-  const avg=(a,f)=>a.length?a.reduce((s,j)=>s+f(j),0)/a.length:0;
-  const omw=opps.map(o=>avg(o,j=>mw[j])),oomw=opps.map(o=>avg(o,j=>omw[j]));
-  const tb=S.players.map(()=>Math.random());
-  const order=[...Array(n).keys()].sort((a,b)=>pts[b]-pts[a]||omw[b]-omw[a]||oomw[b]-oomw[a]||tb[a]-tb[b]);
-  return{pts,w,d,l,omw,oomw,order};
-}
-// stable random tiebreak so standings don't jitter on re-render
-let TB=null;
-const _stats=stats;stats=function(){const n=N();if(!TB||TB.length!==n)TB=Array.from({length:n},Math.random);
-  const r=_stats(),{pts,omw,oomw}=r;r.order=[...Array(n).keys()].sort((a,b)=>pts[b]-pts[a]||omw[b]-omw[a]||oomw[b]-oomw[a]||TB[a]-TB[b]);return r};
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EDH Tournament</title>
+  <style>
+    :root {
+      --bg: #fff;
+      --fg: #1c1c1e;
+      --card: #f3f3f6;
+      --bd: #d4d4dc;
+      --ac: #5b3fd1;
+      --ok: #1f9d55;
+      --mu: #6b6b76
+    }
 
-function splitSizes(n){const k=Math.ceil(n/4),b=Math.floor(n/k),x=n%k;return Array.from({length:k},(_,i)=>b+(i<x?1:0))}
-function newRound(){
-  const n=N(),met={};S.rounds.forEach(r=>r.pods.forEach(p=>p.ids.forEach(a=>p.ids.forEach(b=>{if(a<b)met[a+'-'+b]=(met[a+'-'+b]||0)+1}))));
-  const sizes=splitSizes(n);let best=null,bs=1e9;
-  for(let t=0;t<3000&&bs>0;t++){
-    const o=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0;[o[i],o[j]]=[o[j],o[i]]}
-    let pos=0,pods=[],sc=0;
-    for(const s of sizes){const ids=o.slice(pos,pos+s);pos+=s;pods.push(ids);
-      for(let a=0;a<s;a++)for(let b=a+1;b<s;b++){const x=Math.min(ids[a],ids[b]),y=Math.max(ids[a],ids[b]);sc+=(met[x+'-'+y]||0)**2}}
-    if(sc<bs){bs=sc;best=pods}}
-  S.rounds.push({pods:best.map(ids=>({ids,res:null}))});
-}
-const roundDone=r=>r.pods.every(p=>p.res!==null);
-function setRes(ri,pi,v){snap();const p=S.rounds[ri].pods[pi];p.res=(p.res===v)?null:v;go()}
-function getB(w){return w==='l'?S.cut.lose:S.cut}
-function setWin(w,si,pi,v){snap();const b=getB(w),st=b.stages[si],p=st.pods[pi];p.win=(p.win===v)?null:v;
-  if(si===b.stages.length-1&&st.pods.length===1)b.champ=p.win;go()}
-function makeCut(){snap();
-  const z=Math.max(2,Math.min(N(),+document.getElementById('z').value||4));S.cutSize=z;
-  const ord=stats().order,seeds=ord.slice(0,z),rest=ord.slice(z);S.cut={seeds,stages:[makeStage(seeds)],champ:null,lose:null};
-  if(rest.length>=2)S.cut.lose={seeds:rest,stages:[makeStage(rest)],champ:null};go()}
-function makeStage(seeds){ // seeds ordered best→worst; snake into pods of ≤4
-  const k=Math.ceil(seeds.length/4),pods=Array.from({length:k},()=>[]);
-  seeds.forEach((s,i)=>{const row=i/k|0,c=i%k;pods[row%2?k-1-c:c].push(s)});
-  return{pods:pods.map(ids=>({ids,win:null}))}}
-function advance(w){snap();const c=getB(w);c.stages.forEach((_,i)=>S.col[w+i]=true);const st=c.stages[c.stages.length-1];
-  const ws=st.pods.map(p=>p.win),rank=id=>c.seeds.indexOf(id);ws.sort((a,b)=>rank(a)-rank(b));
-  c.stages.push(makeStage(ws));go()}
-function bracketHtml(c,w){const L=w==='l';let h='';
-  if(c.champ!==null)h+=`<div class="champ">${L?'🥉 Losers final winner':'🏆 Champion'}: <b>${esc(S.players[c.champ])}</b></div>`;
-  c.stages.forEach((s,si)=>{const last=si===c.stages.length-1,fin=last&&s.pods.length===1,done=s.pods.every(p=>p.win!==null),k=w+si,col=done&&S.col[k]&&!last;
-    h+=hdr(k,fin?(L?'Losers final':'Final'):(L?'Losers round ':'Cut round ')+(si+1),done&&!last,col)+(col?`<div class="sum mu">${s.pods.map(p=>'🏆 '+esc(S.players[p.win])).join(' · ')}</div>`:
-      `<div class="pods">`+s.pods.map((p,pi)=>podHtml(p,'Pod '+(pi+1),i=>`setWin('${w}',${si},${pi},${i})`,p.win,false)).join('')+'</div>');
-    if(last&&s.pods.length>1)h+=`<div class="row"><button class="p" onclick="advance('${w}')" ${done?'':'disabled'}>Advance winners</button></div>`});
-  return h}
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #16161a;
+        --fg: #ececf1;
+        --card: #22222a;
+        --bd: #3a3a46;
+        --ac: #9b86ff;
+        --ok: #4cd08a;
+        --mu: #9a9aa8
+      }
+    }
 
-function podHtml(p,title,cb,sel,draw){
-  return`<div class="pod"><h3>${title}</h3>`+p.ids.map(i=>`<div class="seat"><span>${esc(S.players[i])}</span><button class="w ${sel===i?'on':''}" onclick="${cb(i)}">${sel===i?'✓ Winner':'Winner'}</button></div>`).join('')+
-  (draw?`<div class="row"><button class="w ${sel==='draw'?'on':''}" onclick="${cb("'draw'")}">${sel==='draw'?'✓ Draw (1 pt each)':'Draw'}</button></div>`:'')+'</div>'}
+    * {
+      box-sizing: border-box
+    }
 
-function hdr(k,t,can,col){return can?`<h2 class="hd ${col?'c':''}" onclick="tog('${k}')"><span class="ar">▼</span>${t}</h2>`:`<h2>${t}</h2>`}
-function tog(k){S.col[k]=!S.col[k];go()}
-function render(){
-  S.col=S.col||{};
-  const A=document.getElementById('app');
-  if(!S.players){A.innerHTML=`<p>Enter one player name per line.</p><textarea id="names" placeholder="Alice&#10;Bob&#10;Carol&#10;Dave&#10;Erin&#10;Frank&#10;Grace&#10;Heidi">${esc(PRE)}</textarea><div class="row"><button class="p" onclick="start()">Start tournament</button>${undoBtn()}</div>
-    <p class="mu" id="cfgmsg">${esc(MSG.join(' · '))}</p><div class="row mu">Load settings.conf / players.conf: <input type="file" multiple accept=".conf,.txt" onchange="loadFiles(this.files)"></div>`;return}
-  let h='';const st=stats(),last=S.rounds[S.rounds.length-1],pending=last&&!roundDone(last);
-  if(!S.cut){
-    h+=`<div class="row"><button onclick="resetAll()">Reset</button>${undoBtn()}</div>`;
-    S.rounds.forEach((r,ri)=>{const done=roundDone(r),k='s'+ri,col=done&&S.col[k];
-      h+=hdr(k,`Swiss round ${ri+1} ${done?'✔':''}`,done,col)+(col?`<div class="sum mu">${r.pods.map(p=>p.res==='draw'?'Draw':'🏆 '+esc(S.players[p.res])).join(' · ')}</div>`:
-        `<div class="pods">`+r.pods.map((p,pi)=>podHtml(p,'Pod '+(pi+1),i=>`setRes(${ri},${pi},${i})`,p.res,true)).join('')+'</div>')});
-    h+=`<div class="row"><button class="p" onclick="nextRound()" ${pending?'disabled':''}>${S.rounds.length?'Next round':'Start round 1'}</button>
+    body {
+      font: 16px/1.4 system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px
+    }
+
+    h1 {
+      margin: .2em 0
+    }
+
+    h2 {
+      margin: 1.2em 0 .4em
+    }
+
+    button {
+      font: inherit;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer
+    }
+
+    button.p {
+      background: var(--ac);
+      color: #fff;
+      border-color: var(--ac)
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: not-allowed
+    }
+
+    button.w.on {
+      background: var(--ok);
+      color: #fff;
+      border-color: var(--ok)
+    }
+
+    textarea,
+    input {
+      font: inherit;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: var(--card);
+      color: var(--fg)
+    }
+
+    textarea {
+      width: 100%;
+      height: 170px
+    }
+
+    .pods {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px
+    }
+
+    .pod {
+      background: var(--card);
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 12px
+    }
+
+    .pod h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--mu)
+    }
+
+    .seat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 10px 0
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse
+    }
+
+    th,
+    td {
+      padding: 6px 8px;
+      text-align: right;
+      border-bottom: 1px solid var(--bd)
+    }
+
+    th:nth-child(-n+2),
+    td:nth-child(-n+2) {
+      text-align: left
+    }
+
+    tr.cut td {
+      background: color-mix(in srgb, var(--ac) 14%, transparent)
+    }
+
+    .mu {
+      color: var(--mu)
+    }
+
+    .champ {
+      font-size: 1.4rem;
+      padding: 14px;
+      border: 2px solid var(--ok);
+      border-radius: 12px;
+      margin: 10px 0
+    }
+
+    .tw {
+      overflow-x: auto
+    }
+
+    .hd {
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .hd .ar {
+      display: inline-block;
+      transition: transform .15s;
+      color: var(--mu)
+    }
+
+    .hd.c .ar {
+      transform: rotate(-90deg)
+    }
+
+    .sum {
+      margin: -2px 0 6px 26px;
+      font-size: .9rem
+    }
+  </style>
+</head>
+
+<body>
+  <h1>EDH Tournament</h1>
+  <div id="app"></div>
+  <script>
+    const KEY = 'edh-tourney-v1'; let S = load();
+    function load() {try {return JSON.parse(localStorage.getItem(KEY)) || fresh()} catch (e) {return fresh()} }
+    function fresh() {return {players: null, rounds: [], cutSize: 4, cut: null, col: {}, hist: []}}
+    function save() {try {localStorage.setItem(KEY, JSON.stringify(S))} catch (e) { } }
+    const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    const N = () => S.players.length;
+
+    function stats() {
+      const n = N(), pts = Array(n).fill(0), w = Array(n).fill(0), d = Array(n).fill(0), l = Array(n).fill(0), pl = Array(n).fill(0), opps = Array.from({length: n}, () => []);
+      S.rounds.forEach(r => r.pods.forEach(p => {
+        if (p.res === null) return;
+        p.ids.forEach(i => {
+          pl[i]++; p.ids.forEach(j => {if (j !== i) opps[i].push(j)});
+          if (p.res === 'draw') {pts[i] += CFG.draw; d[i]++} else if (p.res === i) {pts[i] += CFG.win; w[i]++} else l[i]++
+        });
+      }));
+      const mw = pts.map((x, i) => pl[i] ? Math.max(.33, x / (Math.max(CFG.win, CFG.draw, 1) * pl[i])) : .33);
+      const avg = (a, f) => a.length ? a.reduce((s, j) => s + f(j), 0) / a.length : 0;
+      const omw = opps.map(o => avg(o, j => mw[j])), oomw = opps.map(o => avg(o, j => omw[j]));
+      const tb = S.players.map(() => Math.random());
+      const order = [...Array(n).keys()].sort((a, b) => pts[b] - pts[a] || omw[b] - omw[a] || oomw[b] - oomw[a] || tb[a] - tb[b]);
+      return {pts, w, d, l, omw, oomw, order};
+    }
+    // stable random tiebreak so standings don't jitter on re-render
+    let TB = null;
+    const _stats = stats; stats = function () {
+      const n = N(); if (!TB || TB.length !== n) TB = Array.from({length: n}, Math.random);
+      const r = _stats(), {pts, omw, oomw} = r; r.order = [...Array(n).keys()].sort((a, b) => pts[b] - pts[a] || omw[b] - omw[a] || oomw[b] - oomw[a] || TB[a] - TB[b]); return r
+    };
+
+    function splitSizes(n) {const k = Math.ceil(n / 4), b = Math.floor(n / k), x = n % k; return Array.from({length: k}, (_, i) => b + (i < x ? 1 : 0))}
+    function newRound() {
+      const n = N(), met = {}; S.rounds.forEach(r => r.pods.forEach(p => p.ids.forEach(a => p.ids.forEach(b => {if (a < b) met[a + '-' + b] = (met[a + '-' + b] || 0) + 1}))));
+      const sizes = splitSizes(n); let best = null, bs = 1e9;
+      for (let t = 0; t < 3000 && bs > 0; t++) {
+        const o = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) {const j = Math.random() * (i + 1) | 0;[o[i], o[j]] = [o[j], o[i]]}
+        let pos = 0, pods = [], sc = 0;
+        for (const s of sizes) {
+          const ids = o.slice(pos, pos + s); pos += s; pods.push(ids);
+          for (let a = 0; a < s; a++)for (let b = a + 1; b < s; b++) {const x = Math.min(ids[a], ids[b]), y = Math.max(ids[a], ids[b]); sc += (met[x + '-' + y] || 0) ** 2}
+        }
+        if (sc < bs) {bs = sc; best = pods}
+      }
+      S.rounds.push({pods: best.map(ids => ({ids, res: null}))});
+    }
+    const roundDone = r => r.pods.every(p => p.res !== null);
+    function setRes(ri, pi, v) {snap(); const p = S.rounds[ri].pods[pi]; p.res = (p.res === v) ? null : v; go()}
+    function getB(w) {return w === 'l' ? S.cut.lose : S.cut}
+    function setWin(w, si, pi, v) {
+      snap(); const b = getB(w), st = b.stages[si], p = st.pods[pi]; p.win = (p.win === v) ? null : v;
+      if (si === b.stages.length - 1 && st.pods.length === 1) b.champ = p.win; go()
+    }
+    function makeCut() {
+      snap();
+      const z = Math.max(2, Math.min(N(), +document.getElementById('z').value || 4)); S.cutSize = z;
+      const ord = stats().order, seeds = ord.slice(0, z), rest = ord.slice(z); S.cut = {seeds, stages: [makeStage(seeds)], champ: null, lose: null};
+      if (rest.length >= 2) S.cut.lose = {seeds: rest, stages: [makeStage(rest)], champ: null}; go()
+    }
+    function makeStage(seeds) { // seeds ordered best→worst; snake into pods of ≤4
+      const k = Math.ceil(seeds.length / 4), pods = Array.from({length: k}, () => []);
+      seeds.forEach((s, i) => {const row = i / k | 0, c = i % k; pods[row % 2 ? k - 1 - c : c].push(s)});
+      return {pods: pods.map(ids => ({ids, win: null}))}
+    }
+    function advance(w) {
+      snap(); const c = getB(w); c.stages.forEach((_, i) => S.col[w + i] = true); const st = c.stages[c.stages.length - 1];
+      const ws = st.pods.map(p => p.win), rank = id => c.seeds.indexOf(id); ws.sort((a, b) => rank(a) - rank(b));
+      c.stages.push(makeStage(ws)); go()
+    }
+    function bracketHtml(c, w) {
+      const L = w === 'l'; let h = '';
+      if (c.champ !== null) h += `<div class="champ">${L ? '🥉 Losers final winner' : '🏆 Champion'}: <b>${esc(S.players[c.champ])}</b></div>`;
+      c.stages.forEach((s, si) => {
+        const last = si === c.stages.length - 1, fin = last && s.pods.length === 1, done = s.pods.every(p => p.win !== null), k = w + si, col = done && S.col[k] && !last;
+        h += hdr(k, fin ? (L ? 'Losers final' : 'Final') : (L ? 'Losers round ' : 'Cut round ') + (si + 1), done && !last, col) + (col ? `<div class="sum mu">${s.pods.map(p => '🏆 ' + esc(S.players[p.win])).join(' · ')}</div>` :
+          `<div class="pods">` + s.pods.map((p, pi) => podHtml(p, 'Pod ' + (pi + 1), i => `setWin('${w}',${si},${pi},${i})`, p.win, false)).join('') + '</div>');
+        if (last && s.pods.length > 1) h += `<div class="row"><button class="p" onclick="advance('${w}')" ${done ? '' : 'disabled'}>Advance winners</button></div>`
+      });
+      return h
+    }
+
+    function podHtml(p, title, cb, sel, draw) {
+      return `<div class="pod"><h3>${title}</h3>` + p.ids.map(i => `<div class="seat"><span>${esc(S.players[i])}</span><button class="w ${sel === i ? 'on' : ''}" onclick="${cb(i)}">${sel === i ? '✓ Winner' : 'Winner'}</button></div>`).join('') +
+        (draw ? `<div class="row"><button class="w ${sel === 'draw' ? 'on' : ''}" onclick="${cb("'draw'")}">${sel === 'draw' ? '✓ Draw (1 pt each)' : 'Draw'}</button></div>` : '') + '</div>'
+    }
+
+    function hdr(k, t, can, col) {return can ? `<h2 class="hd ${col ? 'c' : ''}" onclick="tog('${k}')"><span class="ar">▼</span>${t}</h2>` : `<h2>${t}</h2>`}
+    function tog(k) {S.col[k] = !S.col[k]; go()}
+    function render() {
+      S.col = S.col || {};
+      const A = document.getElementById('app');
+      if (!S.players) {
+        A.innerHTML = `<p>Enter one player name per line.</p><textarea id="names" placeholder="Alice&#10;Bob&#10;Carol&#10;Dave&#10;Erin&#10;Frank&#10;Grace&#10;Heidi">${esc(PRE)}</textarea><div class="row"><button class="p" onclick="start()">Start tournament</button>${undoBtn()}</div>
+    <p class="mu" id="cfgmsg">${esc(MSG.join(' · '))}</p><div class="row mu">Load settings.conf / players.conf: <input type="file" multiple accept=".conf,.txt" onchange="loadFiles(this.files)"></div>`; return
+      }
+      let h = ''; const st = stats(), last = S.rounds[S.rounds.length - 1], pending = last && !roundDone(last);
+      if (!S.cut) {
+        h += `<div class="row"><button onclick="resetAll()">Reset</button>${undoBtn()}</div>`;
+        S.rounds.forEach((r, ri) => {
+          const done = roundDone(r), k = 's' + ri, col = done && S.col[k];
+          h += hdr(k, `Swiss round ${ri + 1} ${done ? '✔' : ''}`, done, col) + (col ? `<div class="sum mu">${r.pods.map(p => p.res === 'draw' ? 'Draw' : '🏆 ' + esc(S.players[p.res])).join(' · ')}</div>` :
+            `<div class="pods">` + r.pods.map((p, pi) => podHtml(p, 'Pod ' + (pi + 1), i => `setRes(${ri},${pi},${i})`, p.res, true)).join('') + '</div>')
+        });
+        h += `<div class="row"><button class="p" onclick="nextRound()" ${pending ? 'disabled' : ''}>${S.rounds.length ? 'Next round' : 'Start round 1'}</button>
       <span class="mu">Cut to top</span><input id="z" type="number" min="2" max="${N()}" value="${S.cutSize}" style="width:70px">
-      <button onclick="makeCut()" ${(!S.rounds.length||pending)?'disabled':''}>Make top cut</button>${undoBtn()}</div>`;
-  }else{
-    h+=`<div class="row"><button onclick="resetAll()">Reset</button>${undoBtn()}</div>`+bracketHtml(S.cut,'c');
-    if(S.cut.lose)h+='<hr style="margin:2em 0 0;border:0;border-top:1px solid var(--bd)">'+bracketHtml(S.cut.lose,'l');
-  }
-  if(S.cut)h+=`<div class="row">${undoBtn()}</div>`;
-  // scoreboard
-  h+=`<h2>Scoreboard</h2><div class="tw"><table><tr><th>#</th><th>Player</th><th>Pts</th><th>W-D-L</th><th>OMW%</th><th>OOMW%</th></tr>`+
-    st.order.map((i,r)=>`<tr class="${!S.cut&&r<S.cutSize&&S.rounds.length?'cut':''}"><td>${r+1}</td><td>${esc(S.players[i])}</td><td>${st.pts[i]}</td><td>${st.w[i]}-${st.d[i]}-${st.l[i]}</td><td>${(st.omw[i]*100).toFixed(1)}</td><td>${(st.oomw[i]*100).toFixed(1)}</td></tr>`).join('')+
-    `</table></div><p class="mu">Win ${CFG.win} · Draw ${CFG.draw} · Loss 0. Tiebreaks: OMW% (avg. match-win% of everyone you've shared a pod with, min 33%), then OOMW%, then random. Shaded rows = current top cut.</p>`;
-  A.innerHTML=h;
-}
-function start(){const p=document.getElementById('names').value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if(p.length<2)return alert('Need at least 2 players');snap();const h=S.hist;S=fresh();S.hist=h;S.players=p;S.cutSize=Math.min(CFG.cut,p.length);TB=null;go()}
-function nextRound(){snap();S.rounds.forEach((r,i)=>{if(roundDone(r))S.col['s'+i]=true});S.cutSize=+(document.getElementById('z')||{}).value||S.cutSize;newRound();go()}
-function go(){save();render()}
-function snap(){S.hist=S.hist||[];const{hist,...r}=S;S.hist.push(JSON.stringify(r));if(S.hist.length>100)S.hist.shift()}
-function undo(){if(!S.hist||!S.hist.length)return;const h=S.hist,r=JSON.parse(h.pop());S=Object.assign(r,{hist:h});go()}
-function undoBtn(){return`<button onclick="undo()" ${S.hist&&S.hist.length?'':'disabled'}>↶ Undo</button>`}
-function resetAll(){if(!confirm('Reset everything?'))return;snap();const h=S.hist;S=fresh();S.hist=h;go()}
-// ---- .conf support ----
-const CFG={cut:4,win:3,draw:1};let PRE='',MSG=[];
-function parseSettings(t){let n=0;t.split('\n').forEach(l=>{const m=l.replace(/#.*/,'').trim().match(/^(\w+)\s*[=:]\s*(-?\d+)/);if(!m)return;const k=m[1].toLowerCase(),v=+m[2];
-  if(k==='cut'&&v>=2){CFG.cut=v;n++}else if(k==='win'){CFG.win=v;n++}else if(k==='draw'){CFG.draw=v;n++}});MSG.push('settings.conf loaded ('+n+' values)')}
-function parsePlayers(t){const a=t.split('\n').map(x=>x.trim()).filter(x=>x&&x[0]!=='#');PRE=a.join('\n');MSG.push('players.conf loaded ('+a.length+' names)')}
-function afterLoad(){if(S.players)return render();const ta=document.getElementById('names');
-  if(ta&&!ta.value.trim())ta.value=PRE;const m=document.getElementById('cfgmsg');if(m)m.textContent=MSG.join(' · ')}
-async function loadConf(){for(const [f,fn] of [['settings.conf',parseSettings],['players.conf',parsePlayers]]){
-  try{const r=await fetch(f,{cache:'no-store'});if(r.ok)fn(await r.text())}catch(e){}}afterLoad()}
-async function loadFiles(fl){for(const f of fl){const t=await f.text();(/player/i.test(f.name)?parsePlayers:parseSettings)(t)}
-  const ta=document.getElementById('names');if(ta&&PRE)ta.value=PRE;afterLoad()}
-render();loadConf();
-</script></body></html>
+      <button onclick="makeCut()" ${(!S.rounds.length || pending) ? 'disabled' : ''}>Make top cut</button>${undoBtn()}</div>`;
+      } else {
+        h += `<div class="row"><button onclick="resetAll()">Reset</button>${undoBtn()}</div>` + bracketHtml(S.cut, 'c');
+        if (S.cut.lose) h += '<hr style="margin:2em 0 0;border:0;border-top:1px solid var(--bd)">' + bracketHtml(S.cut.lose, 'l');
+      }
+      if (S.cut) h += `<div class="row">${undoBtn()}</div>`;
+      // scoreboard
+      h += `<h2>Scoreboard</h2><div class="tw"><table><tr><th>#</th><th>Player</th><th>Pts</th><th>W-D-L</th><th>OMW%</th><th>OOMW%</th></tr>` +
+        st.order.map((i, r) => `<tr class="${!S.cut && r < S.cutSize && S.rounds.length ? 'cut' : ''}"><td>${r + 1}</td><td>${esc(S.players[i])}</td><td>${st.pts[i]}</td><td>${st.w[i]}-${st.d[i]}-${st.l[i]}</td><td>${(st.omw[i] * 100).toFixed(1)}</td><td>${(st.oomw[i] * 100).toFixed(1)}</td></tr>`).join('') +
+        `</table></div><p class="mu">Win ${CFG.win} · Draw ${CFG.draw} · Loss 0. Tiebreaks: OMW% (avg. match-win% of everyone you've shared a pod with, min 33%), then OOMW%, then random. Shaded rows = current top cut.</p>`;
+      A.innerHTML = h;
+    }
+    function start() {
+      const p = document.getElementById('names').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (p.length < 2) return alert('Need at least 2 players'); snap(); const h = S.hist; S = fresh(); S.hist = h; S.players = p; S.cutSize = Math.min(CFG.cut, p.length); TB = null; go()
+    }
+    function nextRound() {snap(); S.rounds.forEach((r, i) => {if (roundDone(r)) S.col['s' + i] = true}); S.cutSize = +(document.getElementById('z') || {}).value || S.cutSize; newRound(); go()}
+    function go() {save(); render()}
+    function snap() {S.hist = S.hist || []; const {hist, ...r} = S; S.hist.push(JSON.stringify(r)); if (S.hist.length > 100) S.hist.shift()}
+    function undo() {if (!S.hist || !S.hist.length) return; const h = S.hist, r = JSON.parse(h.pop()); S = Object.assign(r, {hist: h}); go()}
+    function undoBtn() {return `<button onclick="undo()" ${S.hist && S.hist.length ? '' : 'disabled'}>↶ Undo</button>`}
+    function resetAll() {if (!confirm('Reset everything?')) return; snap(); const h = S.hist; S = fresh(); S.hist = h; go()}
+    // ---- .conf support ----
+    const CFG = {cut: 4, win: 4, draw: 1}; let PRE = '', MSG = [];
+    function parseSettings(t) {
+      let n = 0; t.split('\n').forEach(l => {
+        const m = l.replace(/#.*/, '').trim().match(/^(\w+)\s*[=:]\s*(-?\d+)/); if (!m) return; const k = m[1].toLowerCase(), v = +m[2];
+        if (k === 'cut' && v >= 2) {CFG.cut = v; n++} else if (k === 'win') {CFG.win = v; n++} else if (k === 'draw') {CFG.draw = v; n++}
+      }); MSG.push('settings.conf loaded (' + n + ' values)')
+    }
+    function parsePlayers(t) {const a = t.split('\n').map(x => x.trim()).filter(x => x && x[0] !== '#'); PRE = a.join('\n'); MSG.push('players.conf loaded (' + a.length + ' names)')}
+    function afterLoad() {
+      if (S.players) return render(); const ta = document.getElementById('names');
+      if (ta && !ta.value.trim()) ta.value = PRE; const m = document.getElementById('cfgmsg'); if (m) m.textContent = MSG.join(' · ')
+    }
+    async function loadConf() {
+      for (const [f, fn] of [['settings.conf', parseSettings], ['players.conf', parsePlayers]]) {
+        try {const r = await fetch(f, {cache: 'no-store'}); if (r.ok) fn(await r.text())} catch (e) { }
+      } afterLoad()
+    }
+    async function loadFiles(fl) {
+      for (const f of fl) {const t = await f.text(); (/player/i.test(f.name) ? parsePlayers : parseSettings)(t)}
+      const ta = document.getElementById('names'); if (ta && PRE) ta.value = PRE; afterLoad()
+    }
+    render(); loadConf();
+  </script>
+</body>
+
+</html>
