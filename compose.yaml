@@ -1,0 +1,16 @@
+services:
+  slutt-web:
+    image: ghcr.io/sluttnu/edh-tournament:${TAG:-latest}
+    container_name: edh-tournament
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    environment:
+      PORT: "80"
+      STATIC_DIR: /app/html
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true
+    name: proxy
