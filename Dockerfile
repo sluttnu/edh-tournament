@@ -5,7 +5,7 @@ COPY html/ /app/html/
 COPY server.py /app/server.py
 
 ENV PORT=80 \
-    STATIC_DIR=/app/html \
+    STATIC_DIR=/app/html
 
 EXPOSE 80
 
